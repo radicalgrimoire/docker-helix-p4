@@ -105,13 +105,12 @@ The `.github/workflows` directory includes:
 - `scheduled-build-helix-*.yml`: Independent scheduled build entry points for
   each service
 
-These entry points call reusable definitions in
-`radicalgrimoire/radicalgrimoire` at `@main`:
+These entry points call local reusable workflows:
 
-- [build.yml](https://github.com/radicalgrimoire/radicalgrimoire/blob/main/.github/workflows/build.yml): Reusable image build, integration test, and artifact upload workflow
-- [get-version.yml](https://github.com/radicalgrimoire/radicalgrimoire/blob/main/.github/workflows/get-version.yml): Extracts `p4d -V` from the built image artifact
-- [publish.yml](https://github.com/radicalgrimoire/radicalgrimoire/blob/main/.github/workflows/publish.yml): Publishes tagged images to GHCR
-- [delete-image.yml](https://github.com/radicalgrimoire/radicalgrimoire/blob/main/.github/workflows/delete-image.yml): Cleans up untagged images after publication
+- [build.yml](../../.github/workflows/build.yml): Image build, integration test, and artifact upload
+- [get-version.yml](../../.github/workflows/get-version.yml): Extracts `p4d -V` from the built image artifact
+- [publish.yml](../../.github/workflows/publish.yml): Publishes tagged images to GHCR
+- [delete-image.yml](../../.github/workflows/delete-image.yml): Cleans up untagged images after publication
 
 Runs, artifacts, and the GHCR image namespace remain in `docker-helix-p4`.
 

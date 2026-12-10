@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -140,11 +141,47 @@ def escape_markdown(value):
     return re.sub(r"[\r\n]+", " ", text)
 
 
-def render_facts(data):
+def image_runtime_version(service, image, archive):
+    runtimes = {
+        "helix-auth-svc": ("Node.js", ["node", "--version"], r"v\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]+)?"),
+        "helix-swarm": (
+            "PHP", ["dpkg-query", "-W", "-f=${Version}", "libapache2-mod-php8.3"],
+            r"(?:\d+:)?\d+\.\d+\.\d+[0-9A-Za-z.+:~\-]*",
+        ),
+    }
+    if service not in runtimes:
+        return None
+
+    name, command, pattern = runtimes[service]
+    try:
+        subprocess.run(
+            ["docker", "load", "--input", str(archive)],
+            check=True, capture_output=True, text=True,
+        )
+        result = subprocess.run(
+            ["docker", "run", "--rm", "--network", "none", "--entrypoint",
+             command[0], image, *command[1:]],
+            check=True, capture_output=True, text=True,
+        )
+    except subprocess.CalledProcessError as error:
+        raise RuntimeError(f"Unable to determine {name} version: {error.stderr.strip()}") from error
+    version = result.stdout.strip()
+    if not re.fullmatch(pattern, version):
+        raise ValueError(f"Unexpected {name} version: {version!r}")
+    return name, version
+
+
+def render_facts(data, runtime=None):
     lines = [
         "## Trivy package vulnerability scan",
         "",
-        f"OS: {escape_markdown(data['os']['family'])} {escape_markdown(data['os']['version'])}",
+        f"OS: {escape_markdown(data['os']['family'])} {escape_markdown(data['os']['version'])}"
+        + ("  " if runtime else ""),
+    ]
+    if runtime:
+        name, version = runtime
+        lines.append(f"{escape_markdown(name)}: {escape_markdown(version)}")
+    lines.extend([
         "",
         "| CRITICAL | HIGH | MEDIUM | LOW | UNKNOWN |",
         "| ---: | ---: | ---: | ---: | ---: |",
@@ -158,7 +195,7 @@ def render_facts(data):
         "",
         "| Package | ID | Severity | Installed | Fixed |",
         "| --- | --- | --- | --- | --- |",
-    ]
+    ])
     for finding in data["findings"]:
         cells = [finding[key] for key in ("package", "id", "severity", "installed")]
         cells.append(finding["fixed"] or "Not listed")
@@ -192,11 +229,24 @@ def publish(text):
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Summarize Trivy results with optional Gemini formatting.")
     parser.add_argument("report", type=Path)
+    parser.add_argument("--service")
+    parser.add_argument("--image")
+    parser.add_argument("--image-archive", type=Path)
     args = parser.parse_args(argv)
+    if any((args.service, args.image, args.image_archive)) and not all(
+        (args.service, args.image, args.image_archive)
+    ):
+        parser.error("--service, --image and --image-archive must be supplied together")
     data = collect_report(json.loads(args.report.read_text(encoding="utf-8")))
-    publish(render_facts(data))
+    try:
+        runtime = image_runtime_version(args.service, args.image, args.image_archive) if args.service else None
+    except (OSError, ValueError, RuntimeError):
+        publish(render_facts(data))
+        publish("Runtime version detection failed; see the job log.")
+        raise
+    publish(render_facts(data, runtime))
     if os.environ.get("ENABLE_AI_SUMMARY", "false").lower() != "true":
-        publish("AI formatting is disabled; only Trivy results are shown.")
+        publish("AI formatting is disabled.")
         return
     try:
         report = request_report(

@@ -9,9 +9,9 @@
 ## CI/CD workflows
 
 The build, version detection, image deletion, publish, and scan workflow definitions are maintained
-in [radicalgrimoire/radicalgrimoire](https://github.com/radicalgrimoire/radicalgrimoire/tree/main/.github/workflows).
+in this repository's [.github/workflows](.github/workflows).
 [build-develop.yml](.github/workflows/build-develop.yml) and
-[build-test.yml](.github/workflows/build-test.yml) call them at `@main`.
+[build-test.yml](.github/workflows/build-test.yml) call them as local reusable workflows.
 
 Scheduled builds run daily at 01:00 JST (16:00 UTC on the previous day) for
 Helix Core, Helix Proxy, Helix Swarm, and Helix Authentication Service. The
@@ -27,13 +27,7 @@ images while preserving tagged images and their referenced manifests. A cleanup
 with no eligible images is a no-op; cleanup errors still fail the job.
 Builds for the same service are serialized across publication and cleanup.
 
-Only the definitions are centralized. Runs and jobs still belong to this
-repository. Checkout uses this repository and `source_ref`; artifacts remain in
-the same run, and images are still published under
-`ghcr.io/radicalgrimoire/docker-helix-p4/`. Actions secrets, variables, and token
-permissions continue to come from this repository.
-
-The caller repository's Actions policy must allow reusable workflows from
-`radicalgrimoire/radicalgrimoire`. Deploy the updated reusable `delete-image.yml`
-on `main` before updating the caller. The reusable workflow retains its previous
-behavior for callers that do not set `cleanup_untagged`.
+Local reusable workflows use the same commit as their caller. Checkout uses
+`source_ref` for build inputs; artifacts remain in the same run, and images are
+published under `ghcr.io/radicalgrimoire/docker-helix-p4/`. Actions secrets,
+variables, and token permissions come from this repository.

@@ -3,6 +3,7 @@ import io
 import json
 import os
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -157,6 +158,59 @@ class ReportTests(unittest.TestCase):
         self.assertNotIn("<script>", rendered)
         self.assertNotIn("![image]", rendered)
         self.assertIn(r"a\|b new line", rendered)
+
+    def test_runtime_versions_are_read_from_image_and_rendered_below_os(self):
+        cases = (
+            ("helix-auth-svc", "node", ["--version"], "v24.24.0", "Node.js"),
+            ("helix-swarm", "dpkg-query", ["-W", "-f=${Version}", "libapache2-mod-php8.3"],
+             "8.3.6-0ubuntu0.24.04.13", "PHP"),
+        )
+        for service, executable, arguments, version, label in cases:
+            with self.subTest(service=service):
+                responses = [
+                    subprocess.CompletedProcess([], 0, stdout="", stderr=""),
+                    subprocess.CompletedProcess([], 0, stdout=version + "\n", stderr=""),
+                ]
+                with patch.object(summary.subprocess, "run", side_effect=responses) as run:
+                    runtime = summary.image_runtime_version(service, "test-image", Path("image.tar"))
+                self.assertEqual(runtime, (label, version))
+                self.assertEqual(run.call_args_list[0].args[0], ["docker", "load", "--input", "image.tar"])
+                self.assertEqual(
+                    run.call_args_list[1].args[0],
+                    ["docker", "run", "--rm", "--network", "none", "--entrypoint",
+                     executable, "test-image", *arguments],
+                )
+                rendered = summary.render_facts(summary.collect_report(fixture()), runtime)
+                self.assertIn(f"OS: ubuntu 24.04  \n{label}: {version}\n\n", rendered)
+
+    def test_unsupported_service_does_not_load_image(self):
+        with patch.object(summary.subprocess, "run") as run:
+            self.assertIsNone(summary.image_runtime_version("helix-p4d", "image", Path("image.tar")))
+        run.assert_not_called()
+
+    def test_runtime_detection_failure_is_reported(self):
+        error = subprocess.CalledProcessError(1, ["docker"], stderr="image load failed")
+        with patch.object(summary.subprocess, "run", side_effect=error):
+            with self.assertRaisesRegex(RuntimeError, "image load failed"):
+                summary.image_runtime_version("helix-swarm", "image", Path("image.tar"))
+        with patch.object(summary.subprocess, "run") as run:
+            run.return_value.stdout = "not a version"
+            with self.assertRaisesRegex(ValueError, "Unexpected PHP version"):
+                summary.image_runtime_version("helix-swarm", "image", Path("image.tar"))
+
+    def test_failed_runtime_detection_preserves_scan_summary(self):
+        with tempfile.TemporaryDirectory(prefix="trivy-summary-test-") as directory:
+            input_path = Path(directory) / "report.json"
+            summary_path = Path(directory) / "summary.md"
+            input_path.write_text(json.dumps(fixture()), encoding="utf-8")
+            with patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(summary_path)}):
+                with patch.object(summary, "image_runtime_version", side_effect=RuntimeError("failed")):
+                    with redirect_stdout(io.StringIO()), self.assertRaisesRegex(RuntimeError, "failed"):
+                        summary.main([str(input_path), "--service", "helix-swarm", "--image", "image",
+                                      "--image-archive", "image.tar"])
+            markdown = summary_path.read_text(encoding="utf-8")
+            self.assertIn("CVE-2026-1234", markdown)
+            self.assertIn("Runtime version detection failed", markdown)
 
     def test_main_writes_facts_and_summary_to_logs_and_actions_summary(self):
         with tempfile.TemporaryDirectory(prefix="trivy-summary-test-") as directory:

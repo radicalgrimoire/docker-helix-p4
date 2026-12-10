@@ -69,7 +69,7 @@ jobs:
 
   build:
     needs: info
-    uses: radicalgrimoire/radicalgrimoire/.github/workflows/build.yml@main
+    uses: ./.github/workflows/build.yml
     with:
       source_ref: ${{ inputs.source_ref || 'main' }}
       build_path: ${{ inputs.build_path || 'helix-p4d' }}
@@ -78,19 +78,20 @@ jobs:
   scan:
     needs: build
     if: inputs.build_path == 'helix-auth-svc' || inputs.build_path == 'helix-swarm'
-    uses: radicalgrimoire/radicalgrimoire/.github/workflows/scan.yml@main
+    uses: ./.github/workflows/scan.yml
     permissions:
       contents: read
     with:
       source_ref: ${{ inputs.source_ref || 'main' }}
       build_path: ${{ inputs.build_path || 'helix-p4d' }}
+      runtime_info: true
     secrets:
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
 
   # Get image version
   get-version:
     needs: build
-    uses: radicalgrimoire/radicalgrimoire/.github/workflows/get-version.yml@main
+    uses: ./.github/workflows/get-version.yml
     with:
       source_ref: ${{ inputs.source_ref || 'main' }}
       build_path: ${{ inputs.build_path || 'helix-p4d' }}
@@ -98,7 +99,7 @@ jobs:
 
   # Push image to GitHub Packages.
   push:
-    uses: radicalgrimoire/radicalgrimoire/.github/workflows/publish.yml@main
+    uses: ./.github/workflows/publish.yml
     needs: [get-version, scan]
     if: ${{ !cancelled() && needs.get-version.result == 'success' && (needs.scan.result == 'success' || needs.scan.result == 'skipped') }}
     permissions:
@@ -112,7 +113,7 @@ jobs:
     secrets: inherit
 
   delete-image:
-    uses: radicalgrimoire/radicalgrimoire/.github/workflows/delete-image.yml@main
+    uses: ./.github/workflows/delete-image.yml
     needs: [get-version, push]
     if: ${{ !cancelled() && needs.get-version.result == 'success' && needs.push.result == 'success' }}
     permissions:
