@@ -52,7 +52,6 @@ runs:
         shell: bash
         env:
           TAG_LATEST: latest
-          TAG_NIGHTLY: nightly
         run: |
           set -a
           . ./build/${{ inputs.build_path }}/.env
@@ -69,9 +68,3 @@ runs:
           # Latest tag
           docker tag "$IMAGE_NAME" $IMAGE_ID:${{ env.TAG_LATEST }}
           docker push $IMAGE_ID:${{ env.TAG_LATEST }}
-
-          # Nightly tag (scheduled runs only)
-          if [ "${{ github.event_name }}" == "schedule" ]; then
-            docker tag "$IMAGE_NAME" $IMAGE_ID:${{ env.TAG_NIGHTLY }}
-            docker push $IMAGE_ID:${{ env.TAG_NIGHTLY }}
-          fi

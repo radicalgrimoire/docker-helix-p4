@@ -1,16 +1,14 @@
-name: scheduled-build-helix-auth-svc
+name: scheduled-check-has-version
 
-run-name: ${{ github.event_name == 'schedule' && 'Scheduled Helix Authentication Service Build' || 'Manual Helix Authentication Service Build' }} by @${{ github.actor }}
+run-name: Scheduled Helix Authentication Service version check
 
 on:
-  workflow_dispatch:
   schedule:
     # Daily at 01:00 JST = 16:00 UTC on the previous day
     - cron: '0 16 * * *'
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
   # helix-auth-svc is built from the upstream git tag, so record the latest tag first.
@@ -35,11 +33,3 @@ jobs:
           git add build/helix-auth-svc/.env
           git commit -m "chore(helix-auth-svc): update HAS_VERSION to latest tag"
           git push origin HEAD:main
-
-  build:
-    needs: update-version
-    uses: ./.github/workflows/build-develop.yml
-    with:
-      source_ref: main
-      build_path: helix-auth-svc
-    secrets: inherit

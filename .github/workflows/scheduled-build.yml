@@ -1,0 +1,26 @@
+name: scheduled-build
+
+run-name: Scheduled Helix image builds
+
+on:
+  workflow_run:
+    workflows: [scheduled-check-has-version]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'schedule' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        build_path: [helix-p4d, helix-proxy, helix-swarm, helix-auth-svc]
+    uses: ./.github/workflows/build-develop.yml
+    with:
+      source_ref: main
+      build_path: ${{ matrix.build_path }}
+    secrets: inherit

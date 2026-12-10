@@ -100,10 +100,10 @@ not intended to have its password changed during normal operation.
 The `.github/workflows` directory includes:
 
 - `build-test.yml`: Build and integration tests for branches
-- `build-develop.yml`: Reusable test-to-publish pipeline and manual Core build
+- `build-develop.yml`: Reusable test-to-publish pipeline and manual service build
   entry point
-- `scheduled-build-helix-*.yml`: Independent scheduled build entry points for
-  each service
+- `scheduled-check-has-version.yml`: Scheduled HAS version update
+- `scheduled-build.yml`: Matrix builds after the scheduled HAS version check succeeds
 
 The build and test workflows call local composite actions:
 
@@ -118,4 +118,3 @@ Main publish tags:
 
 - `<version>`
 - `latest`
-- `nightly` (only on scheduled runs)
