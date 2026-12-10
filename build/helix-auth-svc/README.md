@@ -33,12 +33,12 @@ Runtime configuration and Docker Compose deployment are intentionally not includ
 ## Experimental vulnerability scan
 
 When the [build workflow](../../.github/workflows/build-develop.yml) builds
-`helix-auth-svc` or `helix-swarm`, it calls the reusable [scan workflow](../../.github/workflows/scan.yml)
-as an independent job after testing. The scan downloads the saved Docker image
+`helix-auth-svc` or `helix-swarm`, it runs the [scan action](../../.github/actions/scan)
+in an independent job after testing. The scan downloads the saved Docker image
 artifact and scans the archive with Trivy in parallel with version detection.
 Publishing waits for both jobs. For other images, the scan is skipped and
 publishing proceeds after version detection. Test-only workflows do not call the
-scan workflow.
+scan action.
 
 The scan definition and report script are maintained in this repository.
 Checkout uses `source_ref`; artifacts, secrets, and variables come from this

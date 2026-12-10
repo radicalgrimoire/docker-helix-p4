@@ -69,59 +69,108 @@ jobs:
 
   build:
     needs: info
-    uses: ./.github/workflows/build.yml
-    with:
-      source_ref: ${{ inputs.source_ref || 'main' }}
-      build_path: ${{ inputs.build_path || 'helix-p4d' }}
-    secrets: inherit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.source_ref || 'main' }}
+      - uses: actions/checkout@v6
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .workflow-actions
+          persist-credentials: false
+      - uses: ./.workflow-actions/.github/actions/build
+        with:
+          build_path: ${{ inputs.build_path || 'helix-p4d' }}
 
   scan:
     needs: build
     if: inputs.build_path == 'helix-auth-svc' || inputs.build_path == 'helix-swarm'
-    uses: ./.github/workflows/scan.yml
+    runs-on: ubuntu-latest
     permissions:
       contents: read
-    with:
-      source_ref: ${{ inputs.source_ref || 'main' }}
-      build_path: ${{ inputs.build_path || 'helix-p4d' }}
-      runtime_info: true
-    secrets:
-      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.source_ref || 'main' }}
+      - uses: actions/checkout@v6
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .workflow-actions
+          persist-credentials: false
+      - uses: ./.workflow-actions/.github/actions/scan
+        with:
+          build_path: ${{ inputs.build_path || 'helix-p4d' }}
+          runtime_info: 'true'
+          gemini_model: ${{ vars.GEMINI_MODEL || 'gemini-2.5-flash' }}
 
   # Get image version
   get-version:
     needs: build
-    uses: ./.github/workflows/get-version.yml
-    with:
-      source_ref: ${{ inputs.source_ref || 'main' }}
-      build_path: ${{ inputs.build_path || 'helix-p4d' }}
-    secrets: inherit
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.image-version.outputs.version }}
+      version_raw: ${{ steps.image-version.outputs.version_raw }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.source_ref || 'main' }}
+      - uses: actions/checkout@v6
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .workflow-actions
+          persist-credentials: false
+      - uses: ./.workflow-actions/.github/actions/get-version
+        id: image-version
+        with:
+          build_path: ${{ inputs.build_path || 'helix-p4d' }}
 
   # Push image to GitHub Packages.
   push:
-    uses: ./.github/workflows/publish.yml
     needs: [get-version, scan]
     if: ${{ !cancelled() && needs.get-version.result == 'success' && (needs.scan.result == 'success' || needs.scan.result == 'skipped') }}
+    runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
-    with:
-      version: ${{ needs.get-version.outputs.version }}
-      version_raw: ${{ needs.get-version.outputs.version_raw }}
-      source_ref: ${{ inputs.source_ref || 'main' }}
-      build_path: ${{ inputs.build_path || 'helix-p4d' }}
-    secrets: inherit
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.source_ref || 'main' }}
+      - uses: actions/checkout@v6
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .workflow-actions
+          persist-credentials: false
+      - uses: ./.workflow-actions/.github/actions/publish
+        with:
+          version: ${{ needs.get-version.outputs.version }}
+          build_path: ${{ inputs.build_path || 'helix-p4d' }}
+          token: ${{ secrets.GITHUB_TOKEN }}
 
   delete-image:
-    uses: ./.github/workflows/delete-image.yml
     needs: [get-version, push]
     if: ${{ !cancelled() && needs.get-version.result == 'success' && needs.push.result == 'success' }}
+    runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
-    with:
-      version: ${{ needs.get-version.outputs.version }}
-      cleanup_untagged: true
-      source_ref: ${{ inputs.source_ref || 'main' }}
-      build_path: ${{ inputs.build_path || 'helix-p4d' }}
-    secrets: inherit
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.source_ref || 'main' }}
+      - uses: actions/checkout@v6
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .workflow-actions
+          persist-credentials: false
+      - uses: ./.workflow-actions/.github/actions/delete-image
+        with:
+          version: ${{ needs.get-version.outputs.version }}
+          cleanup_untagged: 'true'
+          build_path: ${{ inputs.build_path || 'helix-p4d' }}

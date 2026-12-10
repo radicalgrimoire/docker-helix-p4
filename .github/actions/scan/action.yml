@@ -1,42 +1,27 @@
-name: scan
-
-on:
-  workflow_call:
-    inputs:
-      source_ref:
-        required: false
-        type: string
-        default: 'main'
-      build_path:
-        required: true
-        type: string
-      ai_summary:
-        description: 'Enable Gemini formatting of the scan results.'
-        required: false
-        type: boolean
-        default: false
-      runtime_info:
-        description: 'Include runtime versions in the scan summary.'
-        required: false
-        type: boolean
-        default: false
-    secrets:
-      GEMINI_API_KEY:
-        required: false
-
-permissions:
-  contents: read
-
-jobs:
-  scan:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: ${{ inputs.source_ref }}
-
+name: Scan image
+description: Scan an image artifact and summarize results using the checked-out source.
+inputs:
+  build_path:
+    description: Service build directory name.
+    required: true
+  ai_summary:
+    description: Enable Gemini formatting of scan results.
+    default: 'false'
+  runtime_info:
+    description: Include runtime versions in the scan summary.
+    default: 'false'
+  gemini_api_key:
+    description: Gemini API key when AI summaries are enabled.
+    required: false
+  gemini_model:
+    description: Gemini model for AI summaries.
+    default: gemini-2.5-flash
+runs:
+  using: composite
+  steps:
       - name: Load build configuration
         id: build
+        shell: bash
         run: |
           set -a
           . ./build/${{ inputs.build_path }}/.env
@@ -62,10 +47,11 @@ jobs:
           exit-code: '0'
 
       - name: Summarize scan
+        shell: bash
         env:
           ENABLE_AI_SUMMARY: ${{ inputs.ai_summary }}
-          GEMINI_API_KEY: ${{ inputs.ai_summary && secrets.GEMINI_API_KEY || '' }}
-          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-2.5-flash' }}
+          GEMINI_API_KEY: ${{ inputs.gemini_api_key }}
+          GEMINI_MODEL: ${{ inputs.gemini_model }}
           BUILD_PATH: ${{ inputs.build_path }}
           IMAGE_NAME: ${{ steps.build.outputs.image_name }}
           RUNTIME_INFO: ${{ inputs.runtime_info }}

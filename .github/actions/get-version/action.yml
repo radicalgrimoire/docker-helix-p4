@@ -1,35 +1,22 @@
-name: get-version
-
-on:
-  workflow_call:
-    inputs:
-      source_ref:
-        required: false
-        type: string
-        default: 'main'
-      build_path:
-        required: true
-        type: string
-    outputs:
-      version:
-        description: "Sanitized image version for tagging"
-        value: ${{ jobs.get-version.outputs.version }}
-      version_raw:
-        description: "Raw image version"
-        value: ${{ jobs.get-version.outputs.version_raw }}
-
-jobs:
-  get-version:
-    runs-on: ubuntu-latest
-    outputs:
-      version: ${{ steps.image-version.outputs.version }}
-      version_raw: ${{ steps.image-version.outputs.raw_version }}
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: ${{ inputs.source_ref }}
+name: Get image version
+description: Detect the version of an image artifact using the checked-out source.
+inputs:
+  build_path:
+    description: Service build directory name.
+    required: true
+outputs:
+  version:
+    description: Sanitized image version for tagging.
+    value: ${{ steps.image-version.outputs.version }}
+  version_raw:
+    description: Raw image version.
+    value: ${{ steps.image-version.outputs.raw_version }}
+runs:
+  using: composite
+  steps:
       - name: Load build configuration
         id: build
+        shell: bash
         run: |
           set -a
           . ./build/${{ inputs.build_path }}/.env
@@ -40,6 +27,7 @@ jobs:
         with:
           name: docker-image-${{ steps.build.outputs.image_name }}
       - name: Load Docker image
+        shell: bash
         run: |
           set -a
           . ./build/${{ inputs.build_path }}/.env
@@ -49,5 +37,6 @@ jobs:
           docker images | grep "$IMAGE_NAME"
       - name: Get image version
         id: image-version
+        shell: bash
         run: |
           bash ./build/${{ inputs.build_path }}/docker-get-version.sh ./build/${{ inputs.build_path }} >> "$GITHUB_OUTPUT"

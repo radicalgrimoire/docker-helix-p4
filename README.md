@@ -8,10 +8,9 @@
 
 ## CI/CD workflows
 
-The build, version detection, image deletion, publish, and scan workflow definitions are maintained
-in this repository's [.github/workflows](.github/workflows).
 [build-develop.yml](.github/workflows/build-develop.yml) and
-[build-test.yml](.github/workflows/build-test.yml) call them as local reusable workflows.
+[build-test.yml](.github/workflows/build-test.yml) call the composite actions in
+[.github/actions](.github/actions) directly from their jobs.
 
 Scheduled builds run daily at 01:00 JST (16:00 UTC on the previous day) for
 Helix Core, Helix Proxy, Helix Swarm, and Helix Authentication Service. The
@@ -21,13 +20,41 @@ Manual runs build from `main` and may commit an updated Helix Authentication
 Service version to `main`, but do not publish the `nightly` tag. Images use the
 upstream version as their tag, without a workflow run number. After version detection and
 the required scan succeeds (or is skipped for services without a scan),
-`publish.yml` pushes the version tag and `latest`; scheduled runs also push
-`nightly`. Once publishing succeeds, `delete-image.yml` removes untagged GHCR
+the publish action pushes the version tag and `latest`; scheduled runs also push
+`nightly`. Once publishing succeeds, the delete-image action removes untagged GHCR
 images while preserving tagged images and their referenced manifests. A cleanup
 with no eligible images is a no-op; cleanup errors still fail the job.
 Builds for the same service are serialized across publication and cleanup.
 
-Local reusable workflows use the same commit as their caller. Checkout uses
-`source_ref` for build inputs; artifacts remain in the same run, and images are
+Checkout uses `source_ref` for build inputs; artifacts remain in the same run, and images are
 published under `ghcr.io/radicalgrimoire/docker-helix-p4/`. Actions secrets,
 variables, and token permissions come from this repository.
+
+The composite actions are `build`, `get-version`, `scan`, `publish`, and
+`delete-image`. The workflows keep their separate jobs and use a second
+checkout at the job's workflow commit for the actions, independently of
+`source_ref`. This also allows the workflows to build an older source revision
+that does not contain the actions. This checkout uses the `job.workflow_sha`
+and `job.workflow_repository` contexts, which are not available on GitHub
+Enterprise Server.
+
+The actions can also be used as individual steps on a Linux runner. Checkout the
+source first: they use the checked-out repository's `build/` scripts and
+configuration, and `scan` also uses `scripts/summarize_trivy.py`. For example:
+
+```yaml
+steps:
+  - uses: actions/checkout@v6
+  - uses: ./.github/actions/build
+    with:
+      build_path: helix-p4d
+      should_push: 'false'
+```
+
+From another repository, an action can be referenced as
+`radicalgrimoire/docker-helix-p4/.github/actions/build@<ref>`. The ref must
+exist; no `v1` tag is created by this change. A caller must still check out
+compatible source files, provide the inputs declared in the action's
+`action.yml`, and grant the necessary permissions. The version, scan, publish,
+and delete actions depend on image artifacts or GHCR packages from the current
+workflow run or repository; `publish` needs a token with `packages: write`.
