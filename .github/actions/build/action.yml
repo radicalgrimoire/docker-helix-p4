@@ -13,6 +13,8 @@ runs:
   steps:
       - name: Build image
         id: build
+        env:
+          BUILDX_NO_DEFAULT_ATTESTATIONS: '1'
         shell: bash
         run: |
           set -a
